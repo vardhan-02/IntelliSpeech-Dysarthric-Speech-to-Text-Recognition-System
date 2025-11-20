@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>IntelliSpeech — Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: {
+      colors: { 'brand-1':'#7C3AED','brand-2':'#4F46E5','accent':'#06B6D4'},
+      fontFamily: { sans: ['Inter', 'sans-serif'] }
+    } } }
+  </script>
+
+  <style>
+    body { background: linear-gradient(180deg,#f8fafc,#eef2ff); transition: background 0.3s, color 0.3s; }
+
+    .card { border-radius:14px; background:linear-gradient(180deg, rgba(255,255,255,0.85), rgba(255,255,255,0.65)); box-shadow: 0 10px 30px rgba(15,23,42,0.06); padding:16px; transition: background 0.3s, box-shadow 0.3s; }
+
+    .dropzone { border:2px dashed rgba(79,70,229,0.18); transition:all .25s; cursor:pointer; background-color: rgba(255,255,255,0.4); }
+    .dropzone.hover { box-shadow: 0 12px 40px rgba(79,70,229,0.08); transform: translateY(-6px); border-color: #06B6D4; }
+
+    .wave-svg path { stroke-linecap: round; stroke-width: 2.5; stroke: currentColor; animation: pulse 1.4s linear infinite; }
+    .wave-svg path:nth-child(2){ animation-delay:.08s } .wave-svg path:nth-child(3){ animation-delay:.16s }
+    @keyframes pulse { 0%{transform: scaleY(.4)} 50%{transform:scaleY(1.1)} 100%{transform:scaleY(.4)} }
+
+    main { transition: background 0.3s, color 0.3s; }
+
+    @media (max-width: 900px) { main { padding: 16px; } }
+  </style>
+</head>
+<body class="antialiased">
+
+  <!-- Topbar -->
+  <header class="sticky top-0 z-50 w-full bg-gradient-to-r from-brand-1 to-brand-2 text-white p-4 shadow-md flex items-center justify-between transition-colors duration-300">
+    <div class="flex flex-col">
+      <h1 class="text-2xl font-extrabold tracking-wide">IntelliSpeech</h1>
+      <p class="text-sm opacity-80 mt-1">Enabling Communication Through Dysarthric Speech Translation</p>
+    </div>
+  </header>
+
+  <main class="p-8 max-w-6xl mx-auto">
+    <!-- Upload & Convert -->
+    <div class="flex flex-col md:flex-row items-start justify-between mb-6 gap-4">
+      <label class="flex items-center bg-white/60 rounded-lg px-3 py-2 card cursor-pointer">
+        <input id="fileInput" type="file" accept=".wav,.mp3" class="hidden"/>
+        <svg class="w-5 h-5 mr-2 text-brand-2" viewBox="0 0 24 24" fill="none"><path d="M12 4v8m4-4l-4-4-4 4" stroke-width="1.6"/></svg>
+        Upload
+      </label>
+      <button id="convertBtn" class="py-2 px-4 rounded-lg bg-gradient-to-r from-brand-1 to-brand-2 text-white shadow-md" disabled>Convert</button>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <!-- Upload Card -->
+      <div class="md:col-span-1 card p-4">
+        <h3 class="font-semibold mb-2">Upload</h3>
+        <div id="drop" class="p-6 rounded-lg dropzone text-center">
+          <svg class="mx-auto mb-3 w-12 h-12 text-brand-2" viewBox="0 0 24 24" fill="none"><path d="M12 4v8m4-4l-4-4-4 4" stroke-width="1.6"/></svg>
+          <p class="text-sm text-slate-600">Drag & drop .wav / .mp3 here</p>
+          <p id="smallHint" class="text-xs text-slate-400 mt-2">Mono recommended • 16 kHz+</p>
+        </div>
+        <div class="mt-4">
+          <button id="clear" class="w-full py-2 rounded-md glass">Clear</button>
+        </div>
+      </div>
+
+      <!-- Transcript Card -->
+      <div class="md:col-span-2 card p-4">
+        <div class="flex items-center justify-between">
+          <h3 class="font-semibold">Live Transcript</h3>
+          <div class="flex items-center space-x-3">
+            <div id="waveWrap" class="px-3 py-2 rounded-md bg-gradient-to-br from-brand-2 to-brand-1 text-white hidden">
+              <svg class="wave-svg w-20 h-6" viewBox="0 0 120 24"><path d="M0 12 L10 12 L20 12 L30 6 L40 18 L50 12 L60 12 L70 8 L80 16 L90 12 L100 12 L110 12"></path></svg>
+            </div>
+            <button id="tts" class="px-3 py-2 rounded-md bg-accent text-white" disabled>TTS</button>
+          </div>
+        </div>
+
+        <div id="transArea" class="mt-3 min-h-[240px] bg-white/60 rounded-lg p-4 overflow-auto">
+          <p id="transPlaceholder" class="text-slate-500 italic">Transcription will be displayed here...</p>
+          <div id="transText" class="whitespace-pre-wrap hidden"></div>
+        </div>
+
+        <!-- Actions -->
+        <div class="mt-4 flex items-center gap-3">
+          <button id="copyTxt" class="py-2 px-3 rounded-md glass" disabled>Copy</button>
+          <button id="download" class="py-2 px-3 rounded-md glass" disabled>Download</button>
+          <div class="ml-auto text-xs text-slate-400">Words: <span id="wcount">0</span></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const fileInput = document.getElementById('fileInput');
+    const drop = document.getElementById('drop');
+    const convertBtn = document.getElementById('convertBtn');
+    const transText = document.getElementById('transText');
+    const transPlaceholder = document.getElementById('transPlaceholder');
+    const waveWrap = document.getElementById('waveWrap');
+    const ttsBtn = document.getElementById('tts');
+    const copyBtn = document.getElementById('copyTxt');
+    const downloadBtn = document.getElementById('download');
+    const wcount = document.getElementById('wcount');
+    let file = null;
+
+    ['dragenter','dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('hover'); }));
+    ['dragleave','drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('hover'); if(ev==='drop') handleDrop(e); }));
+    drop.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => { file = fileInput.files[0]; prepare(); });
+    function handleDrop(e) { const f = e.dataTransfer.files[0]; if(!f) return; file=f; prepare(); }
+    function prepare() { if(!file) return; convertBtn.disabled=false; document.getElementById('smallHint').textContent=file.name; }
+
+    convertBtn.addEventListener('click', async () => {
+      if(!file) return alert('Select file'); convertBtn.disabled=true; waveWrap.classList.remove('hidden');
+      try {
+        const fd=new FormData(); fd.append('audio',file);
+        const r = await fetch('/upload',{method:'POST',body:fd});
+        if(!r.ok) throw new Error('Server');
+        const json = await r.json();
+        if(json.transcription){
+          transText.innerText=json.transcription; transText.classList.remove('hidden'); transPlaceholder.style.display='none';
+          copyBtn.disabled=false; downloadBtn.disabled=false; ttsBtn.disabled=false;
+          wcount.textContent=json.transcription.split(/\s+/).filter(s=>s).length;
+        } else throw new Error(json.error||'Unknown');
+      } catch(err){ transPlaceholder.innerText='Error: '+err.message; }
+      finally{ convertBtn.disabled=false; waveWrap.classList.add('hidden'); }
+    });
+
+    ttsBtn.addEventListener('click', async () => {
+      const txt=transText.innerText.trim(); if(!txt) return; ttsBtn.disabled=true;
+      try{
+        const res = await fetch('/synthesize',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text:txt})});
+        if(!res.ok) throw new Error('TTS failed'); const blob=await res.blob(); const url=URL.createObjectURL(blob); const a=document.createElement('audio'); a.src=url; a.play();
+      } catch(e){ alert('TTS failed'); } finally{ ttsBtn.disabled=false; }
+    });
+
+    copyBtn.addEventListener('click', async ()=>{ await navigator.clipboard.writeText(transText.innerText); alert('Copied'); });
+    downloadBtn.addEventListener('click', ()=>{ const blob=new Blob([transText.innerText],{type:'text/plain'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='transcription.txt'; a.click(); });
+  </script>
+</body>
+</html>
